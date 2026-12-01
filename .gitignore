@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 graphify-out/
 datos/
+demo/datos_prueba/
+.pytest_cache/
