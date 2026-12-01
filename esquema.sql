@@ -79,8 +79,9 @@ CREATE TABLE linea_venta (
     unidades         INT           NOT NULL CHECK (unidades > 0),
     precio_unitario  NUMERIC(12,2) NOT NULL CHECK (precio_unitario > 0),
     medio_pago       VARCHAR(30)   NOT NULL
-                     CHECK (medio_pago IN ('Efectivo', 'Tarjeta débito',
-                                           'Tarjeta crédito', 'Billetera digital')),
+                     -- Unicode escapes keep these values correct with psql on Windows.
+                     CHECK (medio_pago IN ('Efectivo', U&'Tarjeta d\00E9bito',
+                                           U&'Tarjeta cr\00E9dito', 'Billetera digital')),
     id_carga         INT           NOT NULL REFERENCES carga_archivo(id_carga),
     -- evita la misma línea dos veces (las filas duplicadas del archivo)
     CONSTRAINT uq_linea UNIQUE (num_tiquete, cod_producto, fecha_hora, unidades, precio_unitario)
