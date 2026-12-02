@@ -14,8 +14,9 @@ from seguridad import NOMBRE_PERFIL
 server = Flask(__name__)
 autenticacion.registrar(server)
 
-app = Dash(__name__, server=server, title="Tablero · Don Ramón", suppress_callback_exceptions=True,
-           update_title=None, meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}])
+dash_app = Dash(__name__, server=server, title="Tablero · Don Ramón", suppress_callback_exceptions=True,
+                update_title=None, meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}])
+app = server  # Vercel detecta app:app como aplicación WSGI.
 
 PAGINAS = {
     "/": ("Tablero", pagina_tablero.layout, False),
@@ -24,7 +25,7 @@ PAGINAS = {
     "/cuenta": ("Mi cuenta", pagina_admin.layout_cuenta, False),
 }
 
-app.layout = html.Div([
+dash_app.layout = html.Div([
     dcc.Location(id="url"),
     html.Header(id="encabezado"),
     html.Main(id="contenido"),
@@ -43,7 +44,7 @@ def encabezado(ruta):
     ]
 
 
-@app.callback(Output("encabezado", "children"), Output("contenido", "children"), Input("url", "pathname"))
+@dash_app.callback(Output("encabezado", "children"), Output("contenido", "children"), Input("url", "pathname"))
 def mostrar(ruta):
     _, fabrica, solo_admin = PAGINAS.get(ruta, PAGINAS["/"])
     if solo_admin and not es_admin():
@@ -53,5 +54,5 @@ def mostrar(ruta):
 
 if __name__ == "__main__":
     import os
-    app.run(host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8050")),
-            debug=os.getenv("DEBUG", "0") == "1")
+    dash_app.run(host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8050")),
+                 debug=os.getenv("DEBUG", "0") == "1")
