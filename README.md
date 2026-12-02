@@ -56,9 +56,9 @@ La base en la nube está en el proyecto Supabase `portal-finanzas`, esquema `don
 
 1. **Contraseña del usuario de la base:** en Supabase → SQL Editor, ejecutar una vez
    `ALTER ROLE tablero_app PASSWORD 'una-contraseña-larga';` (solo letras y números, para no tener que escaparla).
-2. **Cadena de conexión:** en Supabase → botón **Connect** → *Transaction pooler*. Copiar el host (`aws-…pooler.supabase.com`) y el puerto `6543`.
+2. **Cadena de conexión:** en Supabase → botón **Connect** → *Transaction pooler*. Copiar el host (`aws-1-sa-east-1.pooler.supabase.com`) y el puerto `6543`.
    El usuario es `tablero_app.msalekzoyzuyynjhbquc`.
-3. **Importar en Vercel:** en vercel.com → *Add New → Project* → importar este repositorio. Framework: *Other*. No hay que cambiar nada más, porque `vercel.json` ya apunta a `api/index.py`.
+3. **Importar en Vercel:** en vercel.com → *Add New → Project* → importar este repositorio. Vercel reconoce Flask y usa `app` de `app.py` (el servidor Flask del tablero); no hay que cambiar nada más.
 4. **Variables de entorno en Vercel** (*Settings → Environment Variables*):
 
    | Variable | Valor |
