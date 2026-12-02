@@ -49,3 +49,26 @@ en qué tiendas se está perdiendo margen y qué productos hay que reabastecer.
 - **Carga desde la pantalla:** llama a `cargar_archivo()` de `carga.py` y guarda qué usuario hizo cada carga (`carga_archivo.id_usuario`).
 - **Desviación de precio frente a la cadena:** compara cada tienda con el promedio de las 6, así que con «Todas» da 0 %. Hay que filtrar una tienda o una ciudad para verla.
 - **Capturas:** en `docs/capturas/`.
+
+## Publicar en Vercel (base en Supabase)
+
+La base en la nube está en el proyecto Supabase `portal-finanzas`, esquema `don_ramon`, con un usuario propio `tablero_app` que solo puede usar ese esquema.
+
+1. **Contraseña del usuario de la base:** en Supabase → SQL Editor, ejecutar una vez
+   `ALTER ROLE tablero_app PASSWORD 'una-contraseña-larga';` (solo letras y números, para no tener que escaparla).
+2. **Cadena de conexión:** en Supabase → botón **Connect** → *Transaction pooler*. Copiar el host (`aws-…pooler.supabase.com`) y el puerto `6543`.
+   El usuario es `tablero_app.msalekzoyzuyynjhbquc`.
+3. **Importar en Vercel:** en vercel.com → *Add New → Project* → importar este repositorio. Framework: *Other*. No hay que cambiar nada más, porque `vercel.json` ya apunta a `api/index.py`.
+4. **Variables de entorno en Vercel** (*Settings → Environment Variables*):
+
+   | Variable | Valor |
+   |---|---|
+   | `DATABASE_URL` | `postgresql+psycopg2://tablero_app.msalekzoyzuyynjhbquc:CONTRASEÑA@HOST:6543/postgres?sslmode=require` |
+   | `SECRET_KEY` | salida de `python -c "import secrets; print(secrets.token_hex(32))"` |
+   | `COOKIE_SEGURA` | `1` |
+
+5. Hacer *Deploy*. Todo lo que se suba a `main` se vuelve a publicar solo.
+
+**Límites de Vercel:**
+- Cada petición acepta máximo 4,5 MB, así que desde la página en línea solo se pueden subir archivos de hasta unos 3 MB. Los archivos grandes, como `lineas_tiquete.xlsx`, se cargan con `python carga.py` apuntando a la base de Supabase.
+- Cada petición tiene un máximo de 60 s.

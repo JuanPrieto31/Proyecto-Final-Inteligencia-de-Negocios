@@ -1,6 +1,7 @@
 """Páginas de cuenta y de administrador: cargar datos, gestionar usuarios y
 cambiar la propia contraseña. Cada callback revisa el perfil en el servidor."""
 import base64
+import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +13,10 @@ import formato as f
 import seguridad
 from autenticacion import es_admin, usuario_actual
 from db import engine
+
+# Vercel no acepta peticiones de más de 4,5 MB (el archivo viaja en base64, +33 %).
+EN_VERCEL = bool(os.getenv("VERCEL"))
+LIMITE_SUBIDA = 3_300_000 if EN_VERCEL else -1
 
 SIN_PERMISO = html.Div([html.H2("Sin permiso"),
                         html.P("Esta página es solo para el perfil administrador.")], className="panel")
@@ -239,9 +244,11 @@ def layout_carga():
     if not es_admin():
         return SIN_PERMISO
     return html.Div([
-        dcc.Upload(id="subir", multiple=False, accept=".xlsx,.csv", className="subir",
+        dcc.Upload(id="subir", multiple=False, accept=".xlsx,.csv", className="subir", max_size=LIMITE_SUBIDA,
                    children=html.Div([html.B("Arrastre aquí un archivo o haga clic para buscarlo"),
-                                      html.Div("Excel (.xlsx) o CSV separado por punto y coma", className="pista gris")])),
+                                      html.Div("Excel (.xlsx) o CSV separado por punto y coma"
+                                               + (" · máximo 3 MB en la versión en línea" if EN_VERCEL else ""),
+                                               className="pista gris")])),
         dcc.Loading(html.Div(id="reporte")),
         html.Div([html.Div("Archivos aplicados", className="titulo"), html.Div(_tabla_archivos(), id="archivos")],
                  className="panel"),

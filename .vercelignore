@@ -1,0 +1,9 @@
+.env
+datos/
+demo/
+docs/
+__pycache__/
+.pytest_cache/
+test_*.py
+*.sql
+*.bat
