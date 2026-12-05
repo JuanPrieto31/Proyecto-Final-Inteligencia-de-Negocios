@@ -27,7 +27,8 @@ SIN_PERMISO = html.Div([html.H2("Sin permiso"),
 def lista_reglas(contrasena, usuario=""):
     """Lista visual de las reglas: ✔ en verde las que se cumplen."""
     fallas = " ".join(seguridad.errores_contrasena(contrasena or "", usuario))
-    reglas = [("Al menos 10 caracteres", "al menos 10"), ("Una letra mayúscula", "mayúscula"),
+    reglas = [("Al menos 10 caracteres", "al menos 10"), ("Hasta 72 bytes en UTF-8", "72 bytes"),
+              ("Una letra mayúscula", "mayúscula"),
               ("Una letra minúscula", "minúscula"), ("Un número", "número"),
               ("Un carácter especial: ! @ # $ % & * ? …", "especial"), ("Sin espacios", "espacios"),
               ("No contiene el usuario ni es una contraseña común", "usuario|común")]

@@ -1,6 +1,6 @@
 """Contraseñas y usuarios del tablero.
 
-- La contraseña nunca se guarda: se guarda su hash (scrypt, con sal aleatoria).
+- Las contraseñas nuevas usan bcrypt con sal aleatoria. Se acepta scrypt de cuentas anteriores.
 - Política: mínimo 10 caracteres, con mayúscula, minúscula, número y carácter
   especial; sin espacios; que no contenga el nombre de usuario ni sea una
   contraseña común.
@@ -11,12 +11,14 @@
 import re
 from datetime import datetime, timedelta
 
+import bcrypt
 from sqlalchemy import text
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
 PERFILES = ("admin", "consulta")  # valores del CHECK de esquema.sql
 NOMBRE_PERFIL = {"admin": "administrador", "consulta": "consulta"}
 LARGO_MINIMO = 10
+MAX_BYTES_BCRYPT = 72
 ESPECIALES = "!@#$%^&*()_+-=[]{};:'\",.<>/?\\|`~¡¿°¬"
 
 COMUNES = {
@@ -25,19 +27,16 @@ COMUNES = {
     "colombia123", "password123", "123456789a", "abc1234567",
 }
 
-# Hash de relleno: se usa cuando el usuario no existe, para que la respuesta
-# tarde lo mismo y no se pueda adivinar qué usuarios existen.
-_HASH_FALSO = generate_password_hash("relleno-que-nunca-coincide!A1", method="scrypt")
-
-
 def errores_contrasena(contrasena, usuario=""):
     """Devuelve la lista de reglas que la contraseña NO cumple (vacía = válida)."""
     c = contrasena or ""
     errores = []
     if len(c) < LARGO_MINIMO:
         errores.append(f"Debe tener al menos {LARGO_MINIMO} caracteres.")
-    if len(c) > 128:
-        errores.append("No puede tener más de 128 caracteres.")
+    if len(c.encode("utf-8")) > MAX_BYTES_BCRYPT:
+        errores.append(f"No puede tener más de {MAX_BYTES_BCRYPT} bytes en UTF-8.")
+    if "\0" in c:
+        errores.append("No puede contener caracteres nulos.")
     if not re.search(r"[A-ZÁÉÍÓÚÑ]", c):
         errores.append("Debe tener al menos una letra mayúscula.")
     if not re.search(r"[a-záéíóúñ]", c):
@@ -58,7 +57,27 @@ def errores_contrasena(contrasena, usuario=""):
 
 
 def cifrar(contrasena):
-    return generate_password_hash(contrasena, method="scrypt")
+    return bcrypt.hashpw(contrasena.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode("ascii")
+
+
+# Mantiene el costo de verificar bcrypt cuando el usuario no existe.
+_HASH_FALSO = cifrar("relleno-que-nunca-coincide!A1")
+
+
+def _admite_bcrypt(clave):
+    return len(clave) <= MAX_BYTES_BCRYPT and b"\0" not in clave
+
+
+def _verificar(hash_guardado, contrasena):
+    if hash_guardado.startswith("scrypt:"):
+        return check_password_hash(hash_guardado, contrasena)
+    clave = contrasena.encode("utf-8")
+    if not _admite_bcrypt(clave):
+        return False
+    try:
+        return bcrypt.checkpw(clave, hash_guardado.encode("ascii"))
+    except ValueError:
+        return False
 
 
 def usuario_valido(usuario):
@@ -78,12 +97,13 @@ def autenticar(conn, usuario, contrasena, max_intentos, minutos_bloqueo, ahora=N
     ).mappings().first()
 
     if fila is None:
-        check_password_hash(_HASH_FALSO, contrasena or "")
+        _verificar(_HASH_FALSO, contrasena or "")
         return None, generico
     if fila["bloqueado_hasta"] and fila["bloqueado_hasta"] > ahora:
         minutos = int((fila["bloqueado_hasta"] - ahora).total_seconds() // 60) + 1
         return None, f"Cuenta bloqueada por intentos fallidos. Intente de nuevo en {minutos} min."
-    if not check_password_hash(fila["clave_hash"], contrasena or ""):
+    anterior = fila["clave_hash"]
+    if not _verificar(anterior, contrasena or ""):
         intentos = (fila["intentos_fallidos"] or 0) + 1
         bloqueo = ahora + timedelta(minutes=minutos_bloqueo) if intentos >= max_intentos else None
         conn.execute(
@@ -95,10 +115,14 @@ def autenticar(conn, usuario, contrasena, max_intentos, minutos_bloqueo, ahora=N
         return None, generico
     if not fila["activo"]:
         return None, generico
+    nueva = None
+    if anterior.startswith("scrypt:") and _admite_bcrypt((contrasena or "").encode("utf-8")):
+        nueva = cifrar(contrasena or "")
     conn.execute(
-        text("UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_ingreso = :a "
+        text("UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_ingreso = :a, "
+             "clave_hash = CASE WHEN clave_hash = :anterior THEN COALESCE(:nueva, clave_hash) ELSE clave_hash END "
              "WHERE id_usuario = :id"),
-        {"a": ahora, "id": fila["id_usuario"]},
+        {"a": ahora, "anterior": anterior, "nueva": nueva, "id": fila["id_usuario"]},
     )
     return fila, None
 
@@ -129,7 +153,7 @@ def crear_usuario(conn, usuario, nombre, contrasena, perfil):
 def cambiar_contrasena(conn, id_usuario, actual, nueva, confirmacion):
     fila = conn.execute(text("SELECT nombre_usuario, clave_hash FROM usuario WHERE id_usuario = :id"),
                         {"id": id_usuario}).mappings().first()
-    if fila is None or not check_password_hash(fila["clave_hash"], actual or ""):
+    if fila is None or not _verificar(fila["clave_hash"], actual or ""):
         return ["La contraseña actual no es correcta."]
     if nueva != confirmacion:
         return ["La nueva contraseña y su confirmación no coinciden."]

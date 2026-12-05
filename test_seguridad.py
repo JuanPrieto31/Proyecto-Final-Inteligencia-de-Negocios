@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
+from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import seguridad  # noqa: E402
@@ -37,8 +39,18 @@ def test_contrasenas_invalidas(clave, falla):
 def test_hash_no_guarda_la_contrasena_y_usa_sal():
     h1, h2 = seguridad.cifrar("Ram0n#Tablero26"), seguridad.cifrar("Ram0n#Tablero26")
     assert "Ram0n#Tablero26" not in h1
-    assert h1.startswith("scrypt:")
+    assert h1.startswith("$2b$12$")
     assert h1 != h2  # sal distinta cada vez
+
+
+def test_bcrypt_no_trunca_claves_utf8():
+    clave = "Ab1#" + "ñé" * 17  # 72 bytes en UTF-8
+    assert seguridad.errores_contrasena(clave) == []
+    assert "72 bytes" in " ".join(seguridad.errores_contrasena(clave + "x"))
+    clave_hash = seguridad.cifrar(clave)
+    assert seguridad._verificar(clave_hash, clave)
+    assert not seguridad._verificar(clave_hash, clave + "x")
+    assert not seguridad._verificar(clave_hash, clave + "\0")
 
 
 def test_usuario_valido():
@@ -108,3 +120,30 @@ def test_cambiar_contrasena_pide_la_actual(conn):
     assert seguridad.cambiar_contrasena(conn, uid, "mala", "Nuev4#Clave26", "Nuev4#Clave26")
     assert seguridad.cambiar_contrasena(conn, uid, "Gerenc!a2026x", "Nuev4#Clave26", "Nuev4#Clave26") == []
     assert seguridad.autenticar(conn, "gerente", "Nuev4#Clave26", 5, 15)[1] is None
+
+
+@pg
+@pytest.mark.parametrize("clave, migra", [("Gerenc!a2026x", True), ("Ab1#" + "ñé" * 18, False)])
+def test_scrypt_acepta_claves_anteriores_y_migra_si_caben(conn, clave, migra):
+    anterior = generate_password_hash(clave, method="scrypt")
+    uid = conn.execute(text("INSERT INTO usuario (nombre_usuario, clave_hash, perfil) "
+                            "VALUES ('legado', :hash, 'consulta') RETURNING id_usuario"),
+                       {"hash": anterior}).scalar_one()
+    assert seguridad.autenticar(conn, "legado", clave, 5, 15)[1] is None
+    guardado = conn.exec_driver_sql("SELECT clave_hash FROM usuario").scalar_one()
+    if migra:
+        assert guardado.startswith("$2b$")
+    else:
+        assert guardado == anterior
+    assert seguridad.cambiar_contrasena(conn, uid, clave, "Nuev4#Clave26", "Nuev4#Clave26") == []
+    assert conn.exec_driver_sql("SELECT clave_hash FROM usuario").scalar_one().startswith("$2b$")
+
+
+@pg
+def test_restablecer_clave_guarda_bcrypt(conn):
+    assert seguridad.crear_usuario(conn, "docente", "Docente", "Gerenc!a2026x", "admin") == []
+    uid = conn.exec_driver_sql("SELECT id_usuario FROM usuario").scalar_one()
+    assert seguridad.restablecer_contrasena(conn, uid, "Nuev4#Clave26") == []
+    assert conn.exec_driver_sql("SELECT clave_hash FROM usuario").scalar_one().startswith("$2b$")
+    fila, error = seguridad.autenticar(conn, "docente", "Nuev4#Clave26", 5, 15)
+    assert error is None and fila["perfil"] == "admin"

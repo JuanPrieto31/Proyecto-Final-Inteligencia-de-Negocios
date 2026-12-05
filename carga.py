@@ -49,8 +49,8 @@ MEDIOS_PAGO = {
     'tarjeta credito': 'Tarjeta crédito',
     'billetera digital': 'Billetera digital',
 }
-FECHA_MIN, FECHA_MAX = datetime(2025, 11, 1), datetime(2026, 11, 1)  # nov-2025 a oct-2026
-PERIODO_MIN, PERIODO_MAX = '202511', '202610'
+FECHA_MIN, FECHA_MAX = datetime(2025, 11, 1), datetime(2026, 12, 1)  # límite superior exclusivo
+PERIODO_MIN, PERIODO_MAX = '202511', '202611'
 
 
 class Rechazo(Exception):
@@ -159,7 +159,7 @@ def fecha_hora(v):
         except ValueError:
             raise Rechazo(f'fecha_hora mal escrita ({texto(v)})') from None
     if not FECHA_MIN <= fecha < FECHA_MAX:
-        raise Rechazo(f'fecha_hora fuera de nov-2025 a oct-2026 ({fecha:%Y-%m-%d})')
+        raise Rechazo(f'fecha_hora fuera de nov-2025 a nov-2026 ({fecha:%Y-%m-%d})')
     return fecha
 
 
@@ -223,7 +223,7 @@ def fila_inventario(f, catalogos):
     if not re.fullmatch(r'20\d{2}(0[1-9]|1[0-2])', periodo):
         raise Rechazo(f'periodo mal escrito ({periodo or "vacío"})')
     if not PERIODO_MIN <= periodo <= PERIODO_MAX:
-        raise Rechazo(f'periodo fuera de nov-2025 a oct-2026 ({periodo})')
+        raise Rechazo(f'periodo fuera de nov-2025 a nov-2026 ({periodo})')
     tienda = existe(codigo_tienda(f[1]), catalogos['tiendas'], 'tiendas', 'cod_tienda')
     producto = existe(codigo_producto(f[2]), catalogos['productos'], 'productos', 'cod_producto')
     existencias = entero(f[3], 'existencias_fin_mes', 0)

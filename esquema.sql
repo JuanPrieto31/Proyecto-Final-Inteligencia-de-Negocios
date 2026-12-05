@@ -72,7 +72,7 @@ CREATE TABLE producto (
 CREATE TABLE linea_venta (
     id_linea         SERIAL        PRIMARY KEY,
     fecha_hora       TIMESTAMP     NOT NULL
-                     CHECK (fecha_hora >= '2025-11-01' AND fecha_hora < '2026-11-01'),
+                     CHECK (fecha_hora >= '2025-11-01' AND fecha_hora < '2026-12-01'),
     cod_tienda       VARCHAR(5)    NOT NULL REFERENCES tienda(cod_tienda),
     num_tiquete      VARCHAR(20)   NOT NULL,
     cod_producto     BIGINT        NOT NULL REFERENCES producto(cod_producto),
